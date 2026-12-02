@@ -2,6 +2,7 @@
 import * as argon2 from 'argon2';
 import { db } from './db';
 import { zaplanujIndeksowanie } from './baza-wiedzy/indeksowanie';
+import { seedSzkolka } from './seed-szkolka';
 
 const ARTYKULY: [string, string, string][] = [
   [
@@ -79,8 +80,13 @@ Wiązania ustawia pracownik wypożyczalni według Twojej wagi, wzrostu, rozmiaru
 ];
 
 async function main() {
-  if (await db.uzytkownik.count()) return console.log('Baza ma już dane, pomijam seed.');
   const haslo = await argon2.hash(process.env.SEED_HASLO ?? 'Haslo123!');
+  if (!(await db.uzytkownik.count())) await seedPodstawowy(haslo);
+  else console.log('Konta i katalog już są, pomijam tę część seeda.');
+  await seedSzkolka(haslo);
+}
+
+async function seedPodstawowy(haslo: string) {
   const konto = (email: string, imie: string, nazwisko: string, rola: any, telefon?: string) =>
     db.uzytkownik.create({ data: { email, imie, nazwisko, rola, telefon, haslo_hash: haslo, email_potwierdzony: true, profil_klienta: { create: {} } } });
   const admin = await konto('admin@npi.local', 'Anna', 'Administrator', 'ADMIN');
@@ -123,6 +129,7 @@ async function main() {
 }
 
 main()
+  .then(() => new Promise((r) => setTimeout(r, 500))) // zadania z seeda muszą trafić do Redis przed wyjściem
   .then(() => process.exit(0))
   .catch((e) => {
     console.error(e);

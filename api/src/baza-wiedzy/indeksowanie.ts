@@ -1,17 +1,13 @@
-import { Queue, Worker } from 'bullmq';
+import { Worker } from 'bullmq';
 import { db } from '../db';
-import { DostawcaEmbeddingow, OllamaEmbeddingAdapter } from '../asystent/dostawcy';
+import { kolejki, polaczenie } from '../kolejka';
+import { embeddingi, wektor } from '../asystent/dostawcy';
+import { odswiezProfilAI, osadzOpinie } from '../asystent/dobor-instruktora';
 import { podzielNaFragmenty } from './fragmenty';
 
-export const embeddingi: DostawcaEmbeddingow = new OllamaEmbeddingAdapter();
-const polaczenie = { host: process.env.REDIS_HOST ?? 'localhost', port: Number(process.env.REDIS_PORT ?? 6379) };
-const kolejka = new Queue('indeksowanie', { connection: polaczenie });
-
 // F-31: indeksowanie w tle, ponawiane do 3 razy z rosnącym odstępem.
-export const zaplanujIndeksowanie = (idArtykulu: number) =>
-  kolejka.add('artykul', { idArtykulu }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: 100 });
+export const zaplanujIndeksowanie = (idArtykulu: number) => kolejki.indeksowanie.add('artykul', { idArtykulu });
 
-const wektor = (v: number[]) => `[${v.join(',')}]`;
 
 export async function zindeksujArtykul(idArtykulu: number) {
   const a = await db.artykul.findUnique({ where: { id_artykulu: idArtykulu } });
@@ -45,7 +41,17 @@ export async function fragmentyOpublikowane(pytanie: string, ile = 5): Promise<F
 }
 
 export function uruchomProcesIndeksowania() {
-  const w = new Worker('indeksowanie', async (job) => zindeksujArtykul(job.data.idArtykulu), { connection: polaczenie });
-  w.on('failed', (job, e) => console.error(`Indeksowanie artykułu ${job?.data.idArtykulu} nieudane (próba ${job?.attemptsMade}):`, e.message));
+  const w = new Worker(
+    'indeksowanie',
+    async (job) => {
+      if (job.name === 'artykul') return zindeksujArtykul(job.data.idArtykulu);
+      if (job.name === 'profil') return odswiezProfilAI(job.data.idInstruktora);
+      // F-38: po moderacji opinii nowe osadzenie, a profil AI instruktora odświeża się raz na kilka zmian (deduplikacja).
+      const idInstruktora = await osadzOpinie(job.data.idOpinii);
+      if (idInstruktora) await kolejki.indeksowanie.add('profil', { idInstruktora }, { delay: 15_000, deduplication: { id: `profil-${idInstruktora}` } });
+    },
+    { connection: polaczenie },
+  );
+  w.on('failed', (job, e) => console.error(`Indeksowanie ${job?.name} ${JSON.stringify(job?.data)} nieudane (próba ${job?.attemptsMade}):`, e.message));
   return w;
 }

@@ -1,1 +1,10 @@
-{ "name": "Wypożyczalnia i szkółka narciarska", "short_name": "Narty", "start_url": "/", "display": "standalone", "background_color": "#f8fafc", "theme_color": "#0369a1", "lang": "pl" }
+{
+  "name": "Wypożyczalnia i szkółka narciarska",
+  "short_name": "Narty",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0369a1",
+  "lang": "pl",
+  "icons": [{ "src": "/ikona.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

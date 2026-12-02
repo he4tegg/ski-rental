@@ -27,8 +27,10 @@ export class BazaWiedzyController {
   async artykuly(@Query() q: Record<string, string>, @Ja() ja?: Uzytkownik) {
     const s = stronicuj(q);
     const wszystkie = q.wszystkie === '1' && ja?.rola === 'ADMIN';
+    // F-29: instruktor widzi swoje propozycje (moje=1).
+    const moje = q.moje === '1' && ja ? { id_autora: ja.id } : null;
     const where: Prisma.artykulWhereInput = {
-      ...(wszystkie ? (q.status ? { status: q.status as any } : {}) : { status: 'OPUBLIKOWANY' }),
+      ...(moje ?? (wszystkie ? (q.status ? { status: q.status as any } : {}) : { status: 'OPUBLIKOWANY' })),
       ...(q.kategoria && { id_kategorii_wiedzy: Number(q.kategoria) }),
       ...(q.q && { OR: [{ tytul: { contains: q.q, mode: 'insensitive' } }, { tresc_markdown: { contains: q.q, mode: 'insensitive' } }] }),
     };

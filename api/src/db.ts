@@ -7,7 +7,7 @@ export const kontekst = new AsyncLocalStorage<{ idUzytkownika?: number; ip?: str
 const baza = new PrismaClient();
 
 // Tabele techniczne i czat nie są „danymi biznesowymi”, nie trafiają do audytu.
-const BEZ_AUDYTU = new Set(['wpis_audytu', 'token_odswiezania', 'wiadomosc_czatu', 'rozmowa_czatu']);
+const BEZ_AUDYTU = new Set(['wpis_audytu', 'token_odswiezania', 'wiadomosc_czatu', 'rozmowa_czatu', 'powiadomienie', 'osadzenie_opinii', 'rekomendacja']);
 const ZAPISY = new Set(['create', 'update', 'delete', 'upsert', 'createMany', 'updateMany', 'deleteMany']);
 
 const doJson = (v: unknown) =>

@@ -1,0 +1,46 @@
+# CI: typy, testy jednostkowe, integracyjne (Testcontainers, Docker jest na ubuntu-latest), sprawdzenie tłumaczeń i build obrazów.
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npm test
+      - run: npm run test:int
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  # E2E i dostępność na całej aplikacji z docker compose (bez kluczy: płatność przy ladzie, asystent bez modelu).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: cp .env.example .env && sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-${{ github.run_id }}/' .env
+      - run: docker compose up -d --build
+      - run: timeout 900 sh -c 'until curl -sf localhost:8088/api/v1/health; do sleep 5; done'
+      - working-directory: web
+        run: npm ci && npx playwright install --with-deps chromium && WEB_URL=http://localhost:8088 npx playwright test
+      - if: failure()
+        run: docker compose logs api | tail -200

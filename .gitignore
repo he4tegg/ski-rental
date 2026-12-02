@@ -3,3 +3,7 @@ dist
 .env
 .DS_Store
 *.tsbuildinfo
+test-results
+playwright-report
+infra/.sekrety.env
+infra/.ssh-npi*

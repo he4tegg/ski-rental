@@ -4,6 +4,9 @@ import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { z } from 'zod';
 import { db } from '../db';
+import { zaplanuj } from '../kolejka';
+import { kodRezerwacji, utworzSesje, zwrocPlatnosc } from '../platnosci/platnosci';
+import { powiadom } from '../powiadomienia/powiadomienia';
 import { kluczRozmiaru, liczbaDni } from '../sprzet/dobor';
 import { dostepneEgzemplarze, zalecRozmiar } from '../sprzet/sprzet';
 import { DataISO, Ja, Role, Uzytkownik, blad, dzisiaj, waliduj } from '../wspolne';
@@ -28,7 +31,7 @@ const szczegoly = {
   klient: { select: { id_uzytkownika: true, imie: true, nazwisko: true, email: true, telefon: true } },
 } satisfies Prisma.rezerwacja_sprzetuInclude;
 
-export const kodRezerwacji = (id: number) => `R-${String(id).padStart(6, '0')}`;
+export { kodRezerwacji };
 const zKodem = <T extends { id_rezerwacji: number }>(r: T) => ({ ...r, kod: kodRezerwacji(r.id_rezerwacji) });
 
 @Controller('rezerwacje-sprzetu')
@@ -88,7 +91,17 @@ export class WypozyczeniaController {
         include: szczegoly,
       });
     });
-    return zKodem(r);
+    // F-41: klient płaci online za wypożyczenie (kaucja przy ladzie); wypożyczenie na miejscu opłaca się przy ladzie.
+    const platnoscUrl = obsluga
+      ? null
+      : await utworzSesje({
+          odniesienie: { id_rezerwacji: r.id_rezerwacji },
+          kwota: r.pozycja_rezerwacji.reduce((s, p) => s + Number(p.cena), 0),
+          opis: `Wypożyczenie sprzętu ${kodRezerwacji(r.id_rezerwacji)}`,
+          email: r.klient.email,
+          powrot: '/rezerwacje',
+        });
+    return { ...zKodem(r), platnoscUrl };
   }
 
   @Get('moje')
@@ -138,8 +151,11 @@ export class WypozyczeniaController {
   async anuluj(@Param('id', ParseIntPipe) id: number, @Ja() ja: Uzytkownik) {
     const r = await this.pobierz(id, ja);
     if (!['UTWORZONA', 'OPLACONA'].includes(r.status)) throw blad(409, 'Tej rezerwacji nie można już anulować');
-    // shortcut: zwrot płatności ≥ 24 h przed terminem dojdzie razem ze Stripe (etap 01.12); w MVP płatność jest przy ladzie.
-    return zKodem(await db.rezerwacja_sprzetu.update({ where: { id_rezerwacji: id }, data: { status: 'ANULOWANA' }, include: szczegoly }));
+    const w = await db.rezerwacja_sprzetu.update({ where: { id_rezerwacji: id }, data: { status: 'ANULOWANA' }, include: szczegoly });
+    // F-12, F-42: zwrot online, gdy do odbioru zostały co najmniej 24 h; anulowanie przez pracownika zwraca zawsze.
+    const zwrot = ja.rola !== 'KLIENT' || r.data_od.getTime() - Date.now() >= 864e5 ? await zwrocPlatnosc({ id_rezerwacji: id }) : null;
+    await powiadom(r.id_klienta, 'REZERWACJA_ANULOWANA', { kod: kodRezerwacji(id), zwrot });
+    return { ...zKodem(w), zwrot };
   }
 
   @Post(':id/wydanie')
@@ -170,6 +186,11 @@ export class WypozyczeniaController {
         include: szczegoly,
       });
       return zKodem(w);
+    }).then(async (w) => {
+      // F-44: przypomnienie o zwrocie dzień przed końcem, ok. 9:00 czasu polskiego.
+      const kiedy = new Date(w.data_do.getTime() - 864e5 + 8 * 36e5);
+      if (kiedy > new Date()) await zaplanuj('przypomnienie-zwrotu', { idRezerwacji: id }, kiedy, `przypomnienie-zwrotu-${id}`);
+      return w;
     });
   }
 
