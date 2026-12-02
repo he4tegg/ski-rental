@@ -16,7 +16,8 @@ let m: {
 
 beforeAll(async () => {
   [pg, redis] = await Promise.all([new PostgreSqlContainer('pgvector/pgvector:pg16').start(), new GenericContainer('redis:7-alpine').withExposedPorts(6379).start()]);
-  process.env.DATABASE_URL = pg.getConnectionUri();
+  // Mała pula połączeń jak w CI i w małym kontenerze w Azure: wtedy wychodzą zakleszczenia przy równoczesnych rezerwacjach.
+  process.env.DATABASE_URL = `${pg.getConnectionUri()}?connection_limit=3`;
   process.env.REDIS_HOST = redis.getHost();
   process.env.REDIS_PORT = String(redis.getMappedPort(6379));
   execSync('npx prisma migrate deploy', { env: process.env, stdio: 'ignore' });
