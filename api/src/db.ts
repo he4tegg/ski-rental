@@ -7,7 +7,7 @@ export const kontekst = new AsyncLocalStorage<{ idUzytkownika?: number; ip?: str
 const baza = new PrismaClient();
 
 // Tabele techniczne i czat nie są „danymi biznesowymi”, nie trafiają do audytu.
-const BEZ_AUDYTU = new Set(['wpis_audytu', 'token_odswiezania', 'wiadomosc_czatu', 'rozmowa_czatu']);
+const BEZ_AUDYTU = new Set(['wpis_audytu', 'token_odswiezania', 'wiadomosc_czatu', 'rozmowa_czatu', 'powiadomienie', 'osadzenie_opinii', 'rekomendacja']);
 const ZAPISY = new Set(['create', 'update', 'delete', 'upsert', 'createMany', 'updateMany', 'deleteMany']);
 
 const doJson = (v: unknown) =>
@@ -15,7 +15,8 @@ const doJson = (v: unknown) =>
     ? undefined
     : JSON.parse(JSON.stringify(v, (k, x) => (k === 'haslo_hash' ? undefined : typeof x === 'bigint' ? x.toString() : x)));
 
-// shortcut: wpis audytu zapisuje się poza transakcją wywołującego, więc wycofana transakcja zostawia wpis; przy dużym ruchu przenieść do triggerów w bazie.
+// shortcut: wpis audytu zapisuje się poza transakcją wywołującego, więc wycofana transakcja zostawia wpis, a odczyt „przed” przy update w transakcji
+// bierze drugie połączenie z puli; przy dużym ruchu przenieść audyt do triggerów w bazie.
 export const db = baza.$extends({
   query: {
     $allModels: {
@@ -27,7 +28,8 @@ export const db = baza.$extends({
         const wynik: any = await query(args);
         const ctx = kontekst.getStore();
         const idEncji = wynik && typeof wynik === 'object' ? Object.entries(wynik).find(([k, v]) => k.startsWith('id_') && typeof v === 'number')?.[1] : undefined;
-        await baza.wpis_audytu.create({
+        // Bez await: transakcja trzymająca połączenie nie może czekać na drugie (przy małej puli równoczesne rezerwacje się zakleszczały).
+        void baza.wpis_audytu.create({
           data: {
             akcja: `${model}.${operation}`.toUpperCase(),
             encja: model,
@@ -37,7 +39,7 @@ export const db = baza.$extends({
             id_uzytkownika: ctx?.idUzytkownika ?? null,
             adres_ip: ctx?.ip ?? null,
           },
-        });
+        }).catch((e) => console.error(`Wpis audytu ${model}.${operation} nieudany:`, e.message));
         return wynik;
       },
     },

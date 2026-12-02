@@ -33,8 +33,10 @@ services:
     entrypoint: ["ollama", "pull", "${EMBEDDING_MODEL:-bge-m3}"]
     depends_on: { ollama: { condition: service_healthy } }
 
+  # Lokalna skrzynka do testów (profil dev, włączony w .env przez COMPOSE_PROFILES=dev). Z Gmailem niepotrzebna.
   mailpit:
     image: axllent/mailpit:v1.27
+    profiles: [dev]
     ports: ["8025:8025"]
 
   api:
@@ -44,8 +46,14 @@ services:
       REDIS_HOST: redis
       OLLAMA_URL: http://ollama:11434
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       WEB_URL: ${WEB_URL:-http://localhost:8088}
       JWT_SECRET: ${JWT_SECRET:?Ustaw JWT_SECRET w pliku .env}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

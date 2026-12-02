@@ -1,6 +1,7 @@
 import Markdown from 'react-markdown';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { data, useDane } from '../api';
+import { data, nazwa, t, useDane } from '../api';
+import { jezyk } from '../i18n';
 
 export function BazaWiedzy() {
   const [q, setQ] = useSearchParams();
@@ -13,14 +14,15 @@ export function BazaWiedzy() {
   };
   return (
     <div>
-      <h1 className="text-2xl font-semibold mb-1">Baza wiedzy</h1>
-      <p className="text-slate-600 mb-4">Porady dla początkujących, sprawdzone przez naszych instruktorów. Możesz też zapytać asystenta w okienku czatu.</p>
+      <h1 className="text-2xl font-semibold mb-1">{t('Baza wiedzy')}</h1>
+      <p className="text-slate-600 mb-4">{t('Porady dla początkujących, sprawdzone przez naszych instruktorów. Możesz też zapytać asystenta w okienku czatu.')}</p>
+      {jezyk === 'en' && <p className="text-sm rounded bg-amber-50 p-2 mb-4">{t('Artykuły są dostępne po polsku. Asystent w czacie odpowie na ich podstawie po angielsku.')}</p>}
       <div className="flex flex-wrap gap-2 mb-4">
-        <input className="pole max-w-xs" placeholder="Szukaj…" defaultValue={q.get('q') ?? ''} onChange={(e) => ustaw('q', e.target.value)} />
-        <button className={q.get('kategoria') ? 'btn-jasny' : 'btn'} onClick={() => ustaw('kategoria', '')}>Wszystkie</button>
+        <input className="pole max-w-xs" placeholder={t('Szukaj…')} aria-label={t('Szukaj artykułów')} defaultValue={q.get('q') ?? ''} onChange={(e) => ustaw('q', e.target.value)} />
+        <button className={q.get('kategoria') ? 'btn-jasny' : 'btn'} onClick={() => ustaw('kategoria', '')}>{t('Wszystkie')}</button>
         {kategorie?.map((k) => (
           <button key={k.id_kategorii_wiedzy} className={q.get('kategoria') === String(k.id_kategorii_wiedzy) ? 'btn' : 'btn-jasny'} onClick={() => ustaw('kategoria', String(k.id_kategorii_wiedzy))}>
-            {k.nazwa}
+            {nazwa(k)}
           </button>
         ))}
       </div>
@@ -28,13 +30,13 @@ export function BazaWiedzy() {
       <div className="grid gap-3 sm:grid-cols-2">
         {dane?.dane.map((a) => (
           <Link key={a.id_artykulu} to={`/baza-wiedzy/${a.id_artykulu}`} className="karta hover:border-sky-400">
-            <div className="text-xs uppercase text-slate-500">{a.kategoria_wiedzy.nazwa}</div>
+            <div className="text-xs uppercase text-slate-600">{nazwa(a.kategoria_wiedzy)}</div>
             <div className="font-semibold">{a.tytul}</div>
             <p className="text-sm text-slate-600 line-clamp-2">{a.tresc_markdown.slice(0, 180)}…</p>
           </Link>
         ))}
       </div>
-      {dane && !dane.dane.length && <p>Nic nie znaleziono.</p>}
+      {dane && !dane.dane.length && <p>{t('Nic nie znaleziono.')}</p>}
     </div>
   );
 }
@@ -46,11 +48,11 @@ export function Artykul() {
   if (!a) return null;
   return (
     <article className="karta max-w-3xl">
-      <Link to="/baza-wiedzy" className="text-sm underline">← Baza wiedzy</Link>
-      <div className="text-xs uppercase text-slate-500 mt-3">{a.kategoria_wiedzy.nazwa}</div>
+      <Link to="/baza-wiedzy" className="text-sm underline">← {t('Baza wiedzy')}</Link>
+      <div className="text-xs uppercase text-slate-600 mt-3">{nazwa(a.kategoria_wiedzy)}</div>
       <h1 className="text-2xl font-semibold mb-1">{a.tytul}</h1>
-      <p className="text-xs text-slate-500 mb-4">
-        Wersja {a.wersja}{a.data_publikacji && `, opublikowano ${data(a.data_publikacji)}`}{a.status !== 'OPUBLIKOWANY' && ` · ${a.status}`}
+      <p className="text-xs text-slate-600 mb-4">
+        {t('Wersja')} {a.wersja}{a.data_publikacji && `, ${t('opublikowano')} ${data(a.data_publikacji)}`}{a.status !== 'OPUBLIKOWANY' && ` · ${a.status}`}
       </p>
       <div className="tresc"><Markdown>{a.tresc_markdown}</Markdown></div>
     </article>

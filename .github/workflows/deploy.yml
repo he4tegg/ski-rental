@@ -1,0 +1,38 @@
+# Wdrożenie po zielonym CI na main: obrazy do ACR i nowa wersja aplikacji w Container Apps.
+# Logowanie do Azure przez OIDC (tożsamość zarządzana npi-github), bez hasła w GitHubie. Jednorazowa konfiguracja: infra/github-oidc.sh.
+# Zmiany infrastruktury (Bicep) wdraża infra/wdroz.sh z komputera.
+name: Wdrożenie
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  wdroz:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env: { RG: npi-rg }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Obrazy do ACR
+        run: |
+          ACR=$(az acr list -g $RG --query '[0].loginServer' -o tsv)
+          echo "ACR=$ACR" >> $GITHUB_ENV
+          az acr login -n ${ACR%%.*}
+          for a in api web; do docker build -t $ACR/npi-$a:${{ github.sha }} $a && docker push -q $ACR/npi-$a:${{ github.sha }}; done
+      - name: Nowa wersja aplikacji
+        run: |
+          az containerapp update -g $RG -n api --image $ACR/npi-api:${{ github.sha }} -o none
+          az containerapp update -g $RG -n web --image $ACR/npi-web:${{ github.sha }} -o none
+          curl -sf --retry 20 --retry-delay 10 --retry-all-errors "https://$(az containerapp show -g $RG -n web --query properties.configuration.ingress.fqdn -o tsv)/api/v1/health"

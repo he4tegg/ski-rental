@@ -147,5 +147,45 @@ export class SprzetController {
   }
 }
 
-@Module({ controllers: [SprzetController] })
+// F-10, proces P4: zgłoszenie wyłącza egzemplarz z puli; zamknięcie przywraca go albo wycofuje.
+@Controller('serwis/zgloszenia')
+@Role('PRACOWNIK')
+export class SerwisController {
+  @Get()
+  lista(@Query('status') status?: string) {
+    return db.zgloszenie_serwisowe.findMany({
+      where: status ? { status: status as any } : { status: { not: 'ZAMKNIETE' } },
+      include: { egzemplarz: { include: { model_sprzetu: { select: { producent: true, nazwa: true } } } }, uzytkownik: { select: { imie: true, nazwisko: true } } },
+      orderBy: { data_zgloszenia: 'desc' },
+      take: 200,
+    });
+  }
+
+  @Post()
+  async zglos(@Body() body: unknown, @Ja() ja: Uzytkownik) {
+    const d = waliduj(z.object({ idEgzemplarza: z.number().int(), opis: z.string().trim().min(3).max(2000) }), body);
+    const e = await db.egzemplarz.findUnique({ where: { id_egzemplarza: d.idEgzemplarza } });
+    if (!e) throw blad(404, 'Nie ma takiego egzemplarza');
+    if (e.stan === 'WYPOZYCZONY') throw blad(409, 'Egzemplarz jest wypożyczony; uszkodzenie zgłoś przy zwrocie');
+    const [z1] = await db.$transaction([
+      db.zgloszenie_serwisowe.create({ data: { id_egzemplarza: d.idEgzemplarza, id_pracownika: ja.id, opis_uszkodzenia: d.opis } }),
+      db.egzemplarz.update({ where: { id_egzemplarza: d.idEgzemplarza }, data: { stan: 'W_SERWISIE' } }),
+    ]);
+    return z1;
+  }
+
+  @Patch(':id')
+  async zmien(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const d = waliduj(z.object({ status: z.enum(['W_NAPRAWIE', 'ZAMKNIETE']), wynik: z.enum(['DOSTEPNY', 'WYCOFANY']).optional() }), body);
+    const zg = await db.zgloszenie_serwisowe.findUniqueOrThrow({ where: { id_zgloszenia: id } });
+    if (zg.status === 'ZAMKNIETE') throw blad(409, 'Zgłoszenie jest już zamknięte');
+    if (d.status === 'ZAMKNIETE' && !d.wynik) throw blad(400, 'Przy zamknięciu wybierz: egzemplarz sprawny czy wycofany');
+    return db.$transaction(async (tx) => {
+      if (d.status === 'ZAMKNIETE') await tx.egzemplarz.update({ where: { id_egzemplarza: zg.id_egzemplarza }, data: { stan: d.wynik } });
+      return tx.zgloszenie_serwisowe.update({ where: { id_zgloszenia: id }, data: { status: d.status, ...(d.status === 'ZAMKNIETE' && { data_zamkniecia: new Date() }) } });
+    });
+  }
+}
+
+@Module({ controllers: [SprzetController, SerwisController] })
 export class SprzetModule {}

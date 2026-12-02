@@ -74,6 +74,9 @@ export class FiltrProblemow implements ExceptionFilter {
     } else if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
       status = 404;
       detail = 'Nie znaleziono';
+    } else if (e instanceof Error && e.message.includes('lekcja_bez_nakladania')) {
+      status = 409; // wyścig dwóch rezerwacji: ograniczenie w bazie wygrywa
+      detail = 'Ten termin jest już zajęty. Wybierz inny.';
     } else {
       console.error(e);
     }

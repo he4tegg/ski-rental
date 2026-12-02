@@ -8,6 +8,10 @@ import { db, kontekst } from './db';
 import { SprzetModule } from './sprzet/sprzet';
 import { UzytkownicyModule } from './uzytkownicy/uzytkownicy';
 import { WypozyczeniaModule } from './wypozyczenia/wypozyczenia';
+import { LekcjeModule } from './lekcje/lekcje';
+import { OpinieModule } from './opinie/opinie';
+import { RaportyModule } from './raporty/raporty';
+import { PlatnosciModule, stripe } from './platnosci/platnosci';
 import { DataISO, FiltrProblemow, Role, StraznikRol, stronicuj, waliduj } from './wspolne';
 import { z } from 'zod';
 
@@ -32,7 +36,7 @@ class AudytController {
   @Get('health')
   async health() {
     await db.$queryRaw`SELECT 1`;
-    return { status: 'ok' };
+    return { status: 'ok', platnosci: !!stripe };
   }
 }
 
@@ -44,6 +48,10 @@ class AudytController {
     WypozyczeniaModule,
     BazaWiedzyModule,
     AsystentModule,
+    LekcjeModule,
+    PlatnosciModule,
+    OpinieModule,
+    RaportyModule,
   ],
   controllers: [AudytController],
   providers: [
@@ -53,6 +61,6 @@ class AudytController {
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply((req: any, _res: any, next: () => void) => kontekst.run({ ip: req.ip?.replace(/^::ffff:/, '') }, next)).forRoutes('*');
+    consumer.apply((req: any, _res: any, next: () => void) => kontekst.run({ ip: req.ip?.replace(/^::ffff:/, '') }, next)).forRoutes('{*path}');
   }
 }
